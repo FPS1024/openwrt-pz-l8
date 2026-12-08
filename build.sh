@@ -54,6 +54,11 @@ OPENWRT_REPO="https://github.com/openwrt/openwrt.git"
 OPENWRT_BRANCH="main"
 OPENWRT_SHA="a5c5ca0666533a0af027e73f80fbc94f21be54c3"
 
+# GCC version expected by OPENWRT_SHA (tools/gcc). OpenWrt snapshot
+# toolchains roll forward (gcc-15.x), so a precompiled toolchain must match
+# the pinned commit or the build breaks with "Could not find compiler".
+TOOLCHAIN_GCC="14.3.0"
+
 # ── Defaults ─────────────────────────────────────────────────────────────
 VARIANTS="${DEFAULT_VARIANTS}"
 JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
@@ -435,10 +440,10 @@ download_toolchain() {
     echo ""
     echo "=== Trying precompiled toolchain ==="
     TOOLCHAIN_URL="https://downloads.openwrt.org/snapshots/targets/${TARGET}/${SUBTARGET}/"
-    TOOLCHAIN_FILE=$(curl -sL "$TOOLCHAIN_URL" 2>/dev/null | grep -oP 'openwrt-toolchain[^"]+tar\.zst' | head -1)
+    TOOLCHAIN_FILE=$(curl -sL "$TOOLCHAIN_URL" 2>/dev/null | grep -oP 'openwrt-toolchain[^"]+tar\.zst' | grep "gcc-${TOOLCHAIN_GCC}" | head -1)
 
     if [ -z "$TOOLCHAIN_FILE" ]; then
-        echo "No precompiled toolchain found, will compile from source"
+        echo "No precompiled toolchain for gcc-${TOOLCHAIN_GCC} found, will compile from source"
         return
     fi
 
@@ -604,6 +609,10 @@ build_variants() {
         PRECOMPILED_TC=""
         for tc_dir in staging_dir/toolchain-aarch64_*; do
             [ -d "$tc_dir" ] || continue
+            case "$(basename "$tc_dir")" in
+                *gcc-${TOOLCHAIN_GCC}*) ;;
+                *) continue ;;
+            esac
             if [ -x "$tc_dir/bin/aarch64-openwrt-linux-musl-gcc" ]; then
                 PRECOMPILED_TC="$tc_dir"
                 break
