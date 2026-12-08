@@ -1,0 +1,52 @@
+#!/bin/sh
+# uci-defaults: router mode first-boot defaults.
+#
+# Only touches what this image needs on top of the board defaults:
+#   - non-conflicting LAN subnet (upstream gateway is 192.168.1.1)
+#   - a per-device hostname
+#
+# Wireless is intentionally NOT configured here: radio/phy names only exist
+# after ath11k probes, so AP + 802.11s mesh are configured live over SSH on
+# first boot (see notes in the project README). The image ships wpad-mesh
+# and usteer so 802.11s is available.
+#
+# Skipped on sysupgrade: board defaults already carry the user's config, but
+# uci-defaults are re-run when a config is kept, so guard on hostname/password
+# the same way the AP variant does.
+
+HOSTNAME=$(uci -q get system.@system[0].hostname)
+if [ -n "$HOSTNAME" ] && [ "$HOSTNAME" != "OpenWrt" ]; then
+    exit 0
+fi
+if grep -q '^root:[^!:]' /etc/shadow 2>/dev/null; then
+    exit 0
+fi
+
+MAC_SUFFIX=""
+for IFACE in /sys/class/net/eth0 /sys/class/net/br-lan; do
+    [ -r "$IFACE/address" ] || continue
+    MAC_SUFFIX=$(tr -d ':' <"$IFACE/address" | sed 's/.*\(....\)$/\1/' | tr 'a-f' 'A-F')
+    [ -n "$MAC_SUFFIX" ] && break
+done
+if [ -z "$MAC_SUFFIX" ]; then
+    for PHY in /sys/class/ieee80211/phy*; do
+        [ -r "$PHY/macaddress" ] || continue
+        MAC_SUFFIX=$(tr -d ':' <"$PHY/macaddress" | sed 's/.*\(....\)$/\1/' | tr 'a-f' 'A-F')
+        [ -n "$MAC_SUFFIX" ] && break
+    done
+fi
+
+uci set system.@system[0].hostname="PZ-L8-${MAC_SUFFIX:-Main}"
+
+# Upstream gateway is 192.168.1.1; keep this router on its own subnet.
+uci set network.lan.ipaddr='192.168.2.1'
+uci set network.lan.netmask='255.255.255.0'
+
+# WAN: DHCP from the existing main router.
+uci set network.wan.proto='dhcp'
+uci set network.wan6.proto='dhcpv6'
+
+uci commit system
+uci commit network
+
+exit 0
