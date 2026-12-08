@@ -440,7 +440,7 @@ download_toolchain() {
     echo ""
     echo "=== Trying precompiled toolchain ==="
     TOOLCHAIN_URL="https://downloads.openwrt.org/snapshots/targets/${TARGET}/${SUBTARGET}/"
-    TOOLCHAIN_FILE=$(curl -sL "$TOOLCHAIN_URL" 2>/dev/null | grep -oP 'openwrt-toolchain[^"]+tar\.zst' | grep "gcc-${TOOLCHAIN_GCC}" | head -1)
+    TOOLCHAIN_FILE=$(curl -sL "$TOOLCHAIN_URL" 2>/dev/null | grep -oP 'openwrt-toolchain[^"]+tar\.zst' | grep "gcc-${TOOLCHAIN_GCC}" | head -1 || true)
 
     if [ -z "$TOOLCHAIN_FILE" ]; then
         echo "No precompiled toolchain for gcc-${TOOLCHAIN_GCC} found, will compile from source"
